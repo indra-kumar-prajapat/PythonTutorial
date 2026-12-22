@@ -1,108 +1,57 @@
-# from http.client import HTTPException
+from fastapi import FastAPI, HTTPException, Header, Depends
+from jose import jwt
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import  create_engine,Column, Integer, String
-from  sqlalchemy.orm import  sessionmaker, declarative_base, Session
-from fastapi import FastAPI, Depends, HTTPException
-
-from learn import status_code
 
 app = FastAPI()
 
-# DATABASE URL
-DATABASE_URL = "sqlite:///./test.db"
+SECRET_KEY = "my_secret"
 
-# Engine creation (DB Connection)
-engine = create_engine(
-    DATABASE_URL,
-    connect_args={"check_same_thread": False}
-)
+ALGORITHM = "HS256"
 
-# Session (For DB Operations)
-sessionLocal = sessionmaker(bind=engine)
+# Create Token
+def create_token(data: dict):
+    to_encode = data.copy()
+    expire = datetime.now(timezone.utc) + timedelta(minutes=30)
+    to_encode.update({
+        "exp": expire
+    })
+    token = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+    return token
 
 
-# Base (For Models)
-Base = declarative_base()
+# Login APi (Token generate)
+@app.post("/login")
+def login(username:str, password:str):
+    if username != "admin" or password != "1234" :
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid username & password"
+        )
+    token = create_token({
+        "sub" : username
+    })
+    return {
+        "access_token" : token
+    }
 
-# Table (Model)
-class Todo(Base):
-    __tablename__ = "todos"
+# Token Verification
+def verify_token(token:str=Header(None)):
 
-    id= Column(Integer, primary_key=True, index=True)
-    title=Column(String)
-    completed=Column(String)
-
-# Table Create
-Base.metadata.create_all(bind=engine)
-
-#  Dependency (will provide DB Session )
-def get_db():
-    db = sessionLocal()
     try:
-        yield db
-    finally:
-        db.close()
-
-# Create API
-@app.post("/todos")
-def create_todo(title: str, db: Session=Depends(get_db)):
-    todo =  Todo(title = title, completed="False")
-    db.add(todo)
-    db.commit()
-    db.refresh(todo)
-    return {
-        "message": "Todo Created",
-        "data" : todo
-    }
-
-# Read All Data
-@app.get("/todos")
-def get_todos(db: Session = Depends(get_db)):
-    todos = db.query(Todo).all()
-    return {
-        "message" : "Data fetched!",
-        "Total" : len(todos),
-        "data" : todos
-    }
-
-@app.get("/todos/{todo_id}")
-def todo_details(todo_id:int ,  db: Session = Depends(get_db)):
-    todo_data = db.query(Todo).filter(Todo.id == todo_id).first()
-    if not todo_data:
-        raise HTTPException(status_code = 404, detail= "TODO Not Found!!")
-
-    return {
-        "message" : "Todo details fetched successfully!",
-        "data" : todo_data
-    }
-
-#  Update Operation
-@app.put("/todos/{todo_id}")
-def update_todo(todo_id:int,title:str, db: Session= Depends(get_db)):
-    todo = db.query(Todo).filter(Todo.id == todo_id).first()
-    if not todo:
-        raise HTTPException(status_code = 404, detail= "TODO Not Found!!")
-
-    todo.title = title
-    db.commit()
-    db.refresh(todo)
-    return {
-        "message" : "Todo updated successfully !",
-        "data" : todo
-    }
-
-# Delete operation
-@app.delete("/todos/{todo_id}")
-def delete_todo(todo_id: int , db:Session = Depends(get_db)):
-    todo = db.query(Todo).filter(Todo.id == todo_id).first()
-    if not todo:
-        raise HTTPException(status_code = 404, detail= "TODO Not Found!!")
+        payload = jwt.decode(token, SECRET_KEY, algorithms=ALGORITHM)
+        return payload
+    except:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired token"
+        )
 
 
-    db.delete(todo)
-    db.commit()
-    # db.refresh(todo)
-    return {
-        "message" : "Todo deleted successfully !",
-        "data" : {}
+# Protected Route
+@app.get("/secure")
+def secure_data(user= Depends(verify_token)):
+    return  {
+        "message" :" Secure Data Accesses",
+        "data":  user
     }
