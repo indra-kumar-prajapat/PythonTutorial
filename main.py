@@ -1,57 +1,23 @@
-from fastapi import FastAPI, HTTPException, Header, Depends
-from jose import jwt
-from datetime import datetime, timedelta, timezone
-
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI()
 
-SECRET_KEY = "my_secret"
+# Allowed Origins (Front-end URL)
+origins = [
+    "http://localhost:5173"
+]
 
-ALGORITHM = "HS256"
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins = origins,
+    allow_credentials = True,
+    allow_headers = ["*"],
+    allow_methods = ["*"], #GET, put post delete
+)
 
-# Create Token
-def create_token(data: dict):
-    to_encode = data.copy()
-    expire = datetime.now(timezone.utc) + timedelta(minutes=30)
-    to_encode.update({
-        "exp": expire
-    })
-    token = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-    return token
-
-
-# Login APi (Token generate)
-@app.post("/login")
-def login(username:str, password:str):
-    if username != "admin" or password != "1234" :
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid username & password"
-        )
-    token = create_token({
-        "sub" : username
-    })
+@app.get("/")
+def home():
     return {
-        "access_token" : token
-    }
-
-# Token Verification
-def verify_token(token:str=Header(None)):
-
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=ALGORITHM)
-        return payload
-    except:
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid or expired token"
-        )
-
-
-# Protected Route
-@app.get("/secure")
-def secure_data(user= Depends(verify_token)):
-    return  {
-        "message" :" Secure Data Accesses",
-        "data":  user
+        "message" : "CORS ENABLED API"
     }
