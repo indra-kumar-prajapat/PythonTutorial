@@ -1,5 +1,7 @@
 # In-memory todo CRUD; data resets when the process restarts.
-from fastapi import FastAPI
+from queue import Queue
+
+from fastapi import FastAPI, Body, Header, Query
 from pydantic import BaseModel
 
 app = FastAPI()
@@ -13,7 +15,7 @@ class Todo(BaseModel):
     completed:bool
 
 @app.post("/create-todo")
-def create_todo(todo: Todo):
+def create_todo(todo: Todo, name:str):
     todos.append(todo)
     return {
         "message" : "To-do created",
